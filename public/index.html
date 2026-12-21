@@ -159,7 +159,7 @@ function step(o,dt,ctrl){
  o.x+=o.vx*dt;o.y+=o.vy*dt;o.x=Math.max(20,Math.min(WW-20,o.x));walls(o,ox);
  const fl=floor(o,o.y-o.vy*dt);
  if(o.y>=fl&&o.vy>=0){o.y=fl;o.vy=0;if(o.act!=='dash'&&o.act!=='hover')o.gas=Math.min(100,o.gas+dt*80);}
- o.idle+=dt;if(o.idle>2.5)o.hp=Math.min(o.max,o.hp+o.max*.02*dt);
+ o.idle+=dt;if(o.idle>2.5&&!(o===P&&run&&(o.x<SZ.L||o.x>SZ.R)))o.hp=Math.min(o.max,o.hp+o.max*.02*dt);
 }
 function prs(){for(const p of PR){g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.w*.6,0,7);g.fill();}}
 function zones(){for(const z of ZN){g.globalAlpha=.25;g.fillStyle=z.e?'#9fd8ff':'#ff7a3d';g.beginPath();g.arc(z.x,z.y,z.r,0,7);g.fill();g.globalAlpha=1;}}
@@ -209,14 +209,16 @@ const lb=document.getElementById('lb'),tm=document.getElementById('tm'),rdb=docu
 rdb.onclick=()=>{sock.emit('ready');rdb.disabled=true;};
 document.getElementById('sw').onclick=()=>sock.emit('team');
 P.team=0;D.x=D.tx=-9999;D.y=D.ty=GY;
+const SZ={L:0,R:2400,tL:0,tR:2400,w:60};
 sock.on('joined',()=>{box.style.display='none';lb.style.display='block';msg.textContent='全員が準備OKで開始（2〜4人）';});
 sock.on('full',()=>{msg.textContent='その部屋は満員です';});
 sock.on('busy',()=>{msg.textContent='その部屋は試合中です';});
 sock.on('lobby',d=>{run=false;ov.style.display='flex';lb.style.display='block';box.style.display='none';msg.textContent='全員が準備OKで開始（2〜4人）';const me=d.list.find(x=>x.id===sock.id);if(me){P.team=me.t;rdb.disabled=me.ready;}
  const c=t=>d.list.filter(x=>x.t===t);tm.innerHTML='あなた：'+TN[P.team]+'側<br>'+[0,1].map(t=>TN[t]+' '+c(t).length+'人（準備OK '+c(t).filter(x=>x.ready).length+'）').join(' / ');});
-sock.on('start',d=>{Object.assign(P,{team:d.team,col:d.team?'#ff9a9a':'#9fd8ff',max:100*d.mul,x:d.x,y:GY,vx:0,vy:0,f:d.team?-1:1,rolled:0,awk:false,burn:0,slow:0,stun:0,dot:0,fl:0,zero:0,sh:0,paper:0,hook:null,gas:100,idle:0});P.hp=P.max;for(const k in P.cd)P.cd[k]=0;for(const b of B)b.gone=0;PR.length=0;ZN.length=0;for(const k in RM)delete RM[k];
+sock.on('start',d=>{Object.assign(P,{team:d.team,col:d.team?'#ff9a9a':'#9fd8ff',max:100*d.mul,x:d.x,y:GY,vx:0,vy:0,f:d.team?-1:1,rolled:0,awk:false,burn:0,slow:0,stun:0,dot:0,fl:0,zero:0,sh:0,paper:0,hook:null,gas:100,idle:0});P.hp=P.max;for(const k in P.cd)P.cd[k]=0;for(const b of B)b.gone=0;PR.length=0;ZN.length=0;for(const k in RM)delete RM[k];SZ.L=SZ.tL=0;SZ.R=SZ.tR=2400;SZ.w=60;
  for(const m of d.members)if(m.id!==sock.id)RM[m.id]=Object.assign(mk(0,GY,'',m.team?'#ff9a9a':'#9fd8ff'),{id:m.id,team:m.team,on:false,tx:0,ty:GY});ov.style.display='none';run=true;});
 sock.on('result',d=>{run=false;msg.textContent=(d.winner===P.team?'勝利！':'敗北…')+'（'+TN[d.winner]+'の勝ち）';lb.style.display='none';ov.style.display='flex';});
+sock.on('sz',d=>{SZ.tL=d.L;SZ.tR=d.R;SZ.w=d.w;});
 sock.on('dead',d=>{if(RM[d.id])RM[d.id].hp=0;});
 sock.on('left',d=>{delete RM[d.id];});
 sock.on('state',s=>{const{x,y,id,...r}=s;const R=RM[id];if(!R)return;Object.assign(R,r);R.col=R.team?'#ff9a9a':'#9fd8ff';if(!R.on){R.x=x;R.y=y;R.on=true;}R.tx=x;R.ty=y;});
@@ -231,6 +233,8 @@ function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;
  step(P,dt,run);{const q=Math.min(1,dt*15);for(const k in RM){const R=RM[k];if(R.on){R.x+=(R.tx-R.x)*q;R.y+=(R.ty-R.y)*q;}}}
  for(const b of B)if(b.gone>0)b.gone-=dt;
  sT+=dt;if(run&&sT>.05){sT=0;sock.emit('state',snap());}
+ if(run&&(P.x<SZ.L||P.x>SZ.R))P.hp=Math.max(0,P.hp-8*dt);
+ SZ.L+=(SZ.tL-SZ.L)*Math.min(1,dt*8);SZ.R+=(SZ.tR-SZ.R)*Math.min(1,dt*8);
  if(run&&P.hp<=0){run=false;sock.emit('dead');}
  for(let i=PR.length-1;i>=0;i--){const p=PR[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt;const T=tg(p.o)[0];
   if(!p.vis&&!p.h&&run)for(const E of en(P)){if(Math.hypot(E.x-p.x,E.y-60-p.y)<p.w+28){dmg(E,p.d,Math.sign(p.vx)*200,p.e);if(p.pi)p.h=1;else p.l=0;break;}}
@@ -283,11 +287,13 @@ function draw(){
   g.fillStyle='#ffd36b';for(let y=t+24;y<GY-30;y+=40)for(let x=b.x+18;x<b.x+b.w-24;x+=40){if(((x*7+y*3)>>3)%3)g.fillRect(x,y,16,22);}}
  g.fillStyle='#0f1222';g.fillRect(0,GY,WW,VH-GY);g.fillStyle='#ffd36b';for(let x=0;x<WW;x+=120)g.fillRect(x,GY+48,60,5);
  for(const f of fx){g.globalAlpha=Math.max(0,f.l*2);g.fillStyle=f.c;g.beginPath();g.arc(f.x,f.y,f.r,0,7);g.fill();}g.globalAlpha=1;
+ g.fillStyle='rgba(255,60,40,.28)';g.fillRect(-300,0,SZ.L+300,VH);g.fillRect(SZ.R,0,WW-SZ.R+300,VH);g.fillStyle='#ff6a4d';g.fillRect(SZ.L-3,0,3,VH);g.fillRect(SZ.R,0,3,VH);
  zones();for(const k in RM){const R=RM[k];if(R.on&&R.hp>0){stick(R);deco(R);}}if(P.hp>0){stick(P);deco(P);}prs();
  // ゲージ
  g.setTransform(S,0,0,S,0,0);
  g.fillStyle='rgba(244,239,230,.25)';g.fillRect(VW-250,60,220,10);g.fillStyle='#ff7a3d';g.fillRect(VW-250,60,220*Math.max(0,P.gas)/100,10);
  g.fillStyle='#f4efe6';g.font='700 18px sans-serif';g.textAlign='right';g.fillText('浮遊ゲージ',VW-30,52);
+ if(run){g.textAlign='center';g.font='700 22px sans-serif';g.fillStyle='#ff9a7a';if(SZ.w>0&&SZ.w<=15)g.fillText('あと'+Math.ceil(SZ.w)+'秒でエリア縮小',VW/2,110);else if(SZ.w<=0&&SZ.tR-SZ.tL>500)g.fillText('エリア縮小中！',VW/2,110);}
 }
 requestAnimationFrame(loop);
 </script>
