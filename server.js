@@ -21,6 +21,7 @@ function start(c) {
   const n0 = cnt(r, 0), n1 = cnt(r, 1);
   if (!n0 || !n1) return;
   r.playing = true;
+  r.sz = { L: 0, R: 2400, t: 0 };
   const idx = [0, 0];
   const members = r.p.map((x) => ({ id: x.id, team: x.t }));
   r.p.forEach((x) => {
@@ -97,5 +98,23 @@ io.on('connection', (s) => {
     if (r.playing) judge(c); else lobby(c);
   });
 });
+
+// セーフエリア：開始60秒後から左右が縮む。生存人数が減るほど縮む速さがゆるやかになる
+setInterval(() => {
+  for (const c in R) {
+    const r = R[c];
+    if (!r.playing || !r.sz) continue;
+    const z = r.sz;
+    z.t += 0.2;
+    const alive = r.p.filter((x) => !x.dead).length;
+    const f = alive >= 4 ? 1 : alive === 3 ? 0.8 : 0.6;
+    if (z.t > 60 && z.R - z.L > 500) {
+      const v = 10.5 * f * 0.2;
+      z.L += v;
+      z.R -= v;
+    }
+    io.to(c).emit('sz', { L: z.L, R: z.R, w: Math.max(0, 60 - z.t) });
+  }
+}, 200);
 
 srv.listen(process.env.PORT || 3000, () => console.log('listening'));
